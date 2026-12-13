@@ -3,6 +3,10 @@ kind: Project
 metadata:
   name: configuration-aws-eks
 spec:
+  # apis/eks/mrap.yaml is a ManagedResourceActivationPolicy, which Crossplane
+  # 2.0's package linter rejects. -0 admits UXP prereleases like 2.1.4-up.2.
+  crossplane:
+    version: '>=v2.1.0-0'
   apiDependencies:
   - http:
       url: https://raw.githubusercontent.com/crossplane/crossplane/refs/tags/v2.1.4/cluster/crds/apiextensions.crossplane.io_managedresourceactivationpolicies.yaml
