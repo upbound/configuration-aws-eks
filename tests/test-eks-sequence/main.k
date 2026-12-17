@@ -224,28 +224,32 @@ _test7 = metav1alpha1.CompositionTest {
         resources._providerConfigHelm | {metadata.namespace = "default"}
         resources._providerConfigKubernetes | {metadata.namespace = "default"}
     ]
+    # Loop variables are not named `of` / `by`: KCL would resolve the unquoted
+    # spec keys below to them, and the assertion would then match a malformed
+    # Usage. The whole spec is asserted so no field can go missing unnoticed.
     spec.assertResources: [
         {
             apiVersion = "protection.crossplane.io/v1beta1"
             kind = "Usage"
             metadata.annotations = {
-                "crossplane.io/composition-resource-name" = "usage-{}-by-{}".format(of.resName, by.resName)
+                "crossplane.io/composition-resource-name" = "usage-{}-by-{}".format(used.resName, user.resName)
             }
             spec = {
                 replayDeletion = True
-                of = {
+                reason = "{} must stay until every in-cluster resource using {} is deleted".format(used.resName, user.resName)
+                "of" = {
                     apiVersion = "eks.aws.m.upbound.io/v1beta1"
-                    kind = of.kind
-                    resourceRef.name = of.name
+                    kind = used.kind
+                    resourceRef = {name = used.name}
                 }
-                by = {
-                    apiVersion = by.apiVersion
+                "by" = {
+                    apiVersion = user.apiVersion
                     kind = "ProviderConfig"
-                    resourceRef.name = "configuration-aws-eks"
+                    resourceRef = {name = "configuration-aws-eks"}
                 }
             }
         }
-        for of in _usedResources for by in _usingProviderConfigs
+        for used in _usedResources for user in _usingProviderConfigs
     ]
 }
 

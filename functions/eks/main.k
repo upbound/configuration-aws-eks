@@ -533,27 +533,31 @@ _usageBy = [
     {name = "providerConfig-helm", apiVersion = "helm.m.crossplane.io/v1beta1", kind = "ProviderConfig"}
     {name = "providerConfig-kubernetes", apiVersion = "kubernetes.m.crossplane.io/v1alpha1", kind = "ProviderConfig"}
 ]
+# The loop variables must not be named `of` / `by`: KCL resolves an unquoted
+# dict key that matches a variable in scope to that variable's value, which
+# rendered both spec.of and spec.by under an empty key ("spec.: field not
+# declared in schema"). The keys are quoted for the same reason.
 _items += [
     {
         apiVersion = "protection.crossplane.io/v1beta1"
         kind = "Usage"
-        metadata = _metadata("usage-{}-by-{}".format(of.name, by.name))
+        metadata = _metadata("usage-{}-by-{}".format(used.name, user.name))
         spec = {
             replayDeletion = True
-            reason = "{} must stay until every in-cluster resource using {} is deleted".format(of.name, by.name)
-            of = {
-                apiVersion = of.apiVersion
-                kind = of.kind
-                resourceRef.name = _ocds[of.name].Resource.metadata.name
+            reason = "{} must stay until every in-cluster resource using {} is deleted".format(used.name, user.name)
+            "of" = {
+                apiVersion = used.apiVersion
+                kind = used.kind
+                resourceRef = {name = _ocds[used.name].Resource.metadata.name}
             }
-            by = {
-                apiVersion = by.apiVersion
-                kind = by.kind
-                resourceRef.name = _ocds[by.name].Resource.metadata.name
+            "by" = {
+                apiVersion = user.apiVersion
+                kind = user.kind
+                resourceRef = {name = _ocds[user.name].Resource.metadata.name}
             }
         }
     }
-    for of in _usageOf for by in _usageBy if exists(of.name) and exists(by.name)
+    for used in _usageOf for user in _usageBy if exists(used.name) and exists(user.name)
 ]
 
 _items += [{
