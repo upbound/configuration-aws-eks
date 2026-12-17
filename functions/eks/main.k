@@ -516,6 +516,46 @@ _items += [
     }
 ]
 
+# Deletion ordering. Every Release / Object that runs in this cluster uses one
+# of the ProviderConfigs above, and a ProviderConfig can't be deleted while a
+# managed resource still uses it. Keeping the cluster, the kubeconfig secret
+# (written by kubernetesClusterAuth) and the nodes until both ProviderConfigs
+# are gone therefore lets every in-cluster resource uninstall first, whoever
+# composed it. Without this, the cluster goes first, those resources can no
+# longer connect and hang in deletion, and cloud resources their workloads
+# created (load balancers, security groups) leak and block VPC deletion.
+_usageOf = [
+    {name = "kubernetesCluster", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "Cluster"}
+    {name = "kubernetesClusterAuth", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "ClusterAuth"}
+    {name = "nodeGroupPublic", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "NodeGroup"}
+]
+_usageBy = [
+    {name = "providerConfig-helm", apiVersion = "helm.m.crossplane.io/v1beta1", kind = "ProviderConfig"}
+    {name = "providerConfig-kubernetes", apiVersion = "kubernetes.m.crossplane.io/v1alpha1", kind = "ProviderConfig"}
+]
+_items += [
+    {
+        apiVersion = "protection.crossplane.io/v1beta1"
+        kind = "Usage"
+        metadata = _metadata("usage-{}-by-{}".format(of.name, by.name))
+        spec = {
+            replayDeletion = True
+            reason = "{} must stay until every in-cluster resource using {} is deleted".format(of.name, by.name)
+            of = {
+                apiVersion = of.apiVersion
+                kind = of.kind
+                resourceRef.name = _ocds[of.name].Resource.metadata.name
+            }
+            by = {
+                apiVersion = by.apiVersion
+                kind = by.kind
+                resourceRef.name = _ocds[by.name].Resource.metadata.name
+            }
+        }
+    }
+    for of in _usageOf for by in _usageBy if exists(of.name) and exists(by.name)
+]
+
 _items += [{
     apiVersion: "meta.krm.kcl.dev/v1alpha1"
     kind: "CompositeConnectionDetails"
