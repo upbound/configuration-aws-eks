@@ -204,4 +204,53 @@ _test6 = metav1alpha1.CompositionTest {
     ]
 }
 
-items = [_test1, _test2, _test3, _test4, _test5, _test6]
+# Deletion ordering: once the ProviderConfigs and the cluster resources exist,
+# the cluster, its kubeconfig (ClusterAuth) and the node group are each guarded
+# by both ProviderConfigs, so in-cluster Releases / Objects are deleted first.
+_usedResources = [
+    {name = "configuration-aws-eks-cluster", kind = "Cluster", resName = "kubernetesCluster"}
+    {name = "configuration-aws-eks-clusterauth", kind = "ClusterAuth", resName = "kubernetesClusterAuth"}
+    {name = "configuration-aws-eks-nodegrouppublic", kind = "NodeGroup", resName = "nodeGroupPublic"}
+]
+_usingProviderConfigs = [
+    {resName = "providerConfig-helm", apiVersion = "helm.m.crossplane.io/v1beta1"}
+    {resName = "providerConfig-kubernetes", apiVersion = "kubernetes.m.crossplane.io/v1alpha1"}
+]
+
+_test7 = metav1alpha1.CompositionTest {
+    metadata.name: "deletion-ordering-usages"
+    **_spec
+    spec.observedResources: _test5.spec.observedResources + [
+        resources._providerConfigHelm | {metadata.namespace = "default"}
+        resources._providerConfigKubernetes | {metadata.namespace = "default"}
+    ]
+    # Loop variables are not named `of` / `by`: KCL would resolve the unquoted
+    # spec keys below to them, and the assertion would then match a malformed
+    # Usage. The whole spec is asserted so no field can go missing unnoticed.
+    spec.assertResources: [
+        {
+            apiVersion = "protection.crossplane.io/v1beta1"
+            kind = "Usage"
+            metadata.annotations = {
+                "crossplane.io/composition-resource-name" = "usage-{}-by-{}".format(used.resName, user.resName)
+            }
+            spec = {
+                replayDeletion = True
+                reason = "{} must stay until every in-cluster resource using {} is deleted".format(used.resName, user.resName)
+                "of" = {
+                    apiVersion = "eks.aws.m.upbound.io/v1beta1"
+                    kind = used.kind
+                    resourceRef = {name = used.name}
+                }
+                "by" = {
+                    apiVersion = user.apiVersion
+                    kind = "ProviderConfig"
+                    resourceRef = {name = "configuration-aws-eks"}
+                }
+            }
+        }
+        for used in _usedResources for user in _usingProviderConfigs
+    ]
+}
+
+items = [_test1, _test2, _test3, _test4, _test5, _test6, _test7]

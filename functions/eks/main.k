@@ -516,6 +516,50 @@ _items += [
     }
 ]
 
+# Deletion ordering. Every Release / Object that runs in this cluster uses one
+# of the ProviderConfigs above, and a ProviderConfig can't be deleted while a
+# managed resource still uses it. Keeping the cluster, the kubeconfig secret
+# (written by kubernetesClusterAuth) and the nodes until both ProviderConfigs
+# are gone therefore lets every in-cluster resource uninstall first, whoever
+# composed it. Without this, the cluster goes first, those resources can no
+# longer connect and hang in deletion, and cloud resources their workloads
+# created (load balancers, security groups) leak and block VPC deletion.
+_usageOf = [
+    {name = "kubernetesCluster", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "Cluster"}
+    {name = "kubernetesClusterAuth", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "ClusterAuth"}
+    {name = "nodeGroupPublic", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "NodeGroup"}
+]
+_usageBy = [
+    {name = "providerConfig-helm", apiVersion = "helm.m.crossplane.io/v1beta1", kind = "ProviderConfig"}
+    {name = "providerConfig-kubernetes", apiVersion = "kubernetes.m.crossplane.io/v1alpha1", kind = "ProviderConfig"}
+]
+# The loop variables must not be named `of` / `by`: KCL resolves an unquoted
+# dict key that matches a variable in scope to that variable's value, which
+# rendered both spec.of and spec.by under an empty key ("spec.: field not
+# declared in schema"). The keys are quoted for the same reason.
+_items += [
+    {
+        apiVersion = "protection.crossplane.io/v1beta1"
+        kind = "Usage"
+        metadata = _metadata("usage-{}-by-{}".format(used.name, user.name))
+        spec = {
+            replayDeletion = True
+            reason = "{} must stay until every in-cluster resource using {} is deleted".format(used.name, user.name)
+            "of" = {
+                apiVersion = used.apiVersion
+                kind = used.kind
+                resourceRef = {name = _ocds[used.name].Resource.metadata.name}
+            }
+            "by" = {
+                apiVersion = user.apiVersion
+                kind = user.kind
+                resourceRef = {name = _ocds[user.name].Resource.metadata.name}
+            }
+        }
+    }
+    for used in _usageOf for user in _usageBy if exists(used.name) and exists(user.name)
+]
+
 _items += [{
     apiVersion: "meta.krm.kcl.dev/v1alpha1"
     kind: "CompositeConnectionDetails"
