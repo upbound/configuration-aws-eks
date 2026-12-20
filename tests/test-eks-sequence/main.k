@@ -233,10 +233,12 @@ _test7 = metav1alpha1.CompositionTest {
         eksv1beta1.Addon {
             **resources._awsEbsCsiDriverAddon
             metadata: {name = "configuration-aws-eks-ebscsi", namespace = "default"}
+            status: {atProvider: {id: "test-ebs-csi-addon"}, conditions: conditions._readyConditions}
         }
         eksv1beta1.Addon {
             **resources._eksPodIdentityAgentAddon
             metadata: {name = "configuration-aws-eks-podidentityagent", namespace = "default"}
+            status: {atProvider: {id: "test-eks-pod-identity-agent-addon"}, conditions: conditions._readyConditions}
         }
     ]
     # Loop variables are not named `of` / `by`: KCL would resolve the unquoted

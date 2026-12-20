@@ -564,7 +564,11 @@ _items += [
             }
         }
     }
-    for used in _usageOf for user in _usageBy if exists(used.name) and exists(user.name)
+    # Only once the used resource is Ready (or its Usage exists): the Usage
+    # labels it, and an update during its create can lose the create result
+    # (crossplane.io/external-create-pending).
+    for used in _usageOf for user in _usageBy if exists(used.name) and exists(user.name) \
+        and (ready(get(_ocds, used.name, {})) or exists("usage-{}-by-{}".format(used.name, user.name)))
 ]
 
 _items += [{
