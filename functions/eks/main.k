@@ -524,10 +524,17 @@ _items += [
 # composed it. Without this, the cluster goes first, those resources can no
 # longer connect and hang in deletion, and cloud resources their workloads
 # created (load balancers, security groups) leak and block VPC deletion.
+# The EBS CSI driver (add-on, its pod identity and role, and the pod identity
+# agent) stays too: it deletes the EBS volumes of PersistentVolumes that those
+# resources delete, and leaves them behind once it's gone.
 _usageOf = [
     {name = "kubernetesCluster", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "Cluster"}
     {name = "kubernetesClusterAuth", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "ClusterAuth"}
     {name = "nodeGroupPublic", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "NodeGroup"}
+    {name = "aws-ebs-csi-driver-addon", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "Addon"}
+    {name = "ebsCSIDriverPodIdentityAssociation", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "PodIdentityAssociation"}
+    {name = "ebsCSIDriverRole", apiVersion = "iam.aws.m.upbound.io/v1beta1", kind = "Role"}
+    {name = "eks-pod-identity-agent-addon", apiVersion = "eks.aws.m.upbound.io/v1beta1", kind = "Addon"}
 ]
 _usageBy = [
     {name = "providerConfig-helm", apiVersion = "helm.m.crossplane.io/v1beta1", kind = "ProviderConfig"}

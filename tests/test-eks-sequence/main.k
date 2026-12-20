@@ -205,12 +205,19 @@ _test6 = metav1alpha1.CompositionTest {
 }
 
 # Deletion ordering: once the ProviderConfigs and the cluster resources exist,
-# the cluster, its kubeconfig (ClusterAuth) and the node group are each guarded
-# by both ProviderConfigs, so in-cluster Releases / Objects are deleted first.
+# the cluster, its kubeconfig (ClusterAuth), the node group and the EBS CSI
+# driver are each guarded by both ProviderConfigs, so in-cluster Releases /
+# Objects are deleted first.
+_eks = "eks.aws.m.upbound.io/v1beta1"
 _usedResources = [
-    {name = "configuration-aws-eks-cluster", kind = "Cluster", resName = "kubernetesCluster"}
-    {name = "configuration-aws-eks-clusterauth", kind = "ClusterAuth", resName = "kubernetesClusterAuth"}
-    {name = "configuration-aws-eks-nodegrouppublic", kind = "NodeGroup", resName = "nodeGroupPublic"}
+    {name = "configuration-aws-eks-cluster", apiVersion = _eks, kind = "Cluster", resName = "kubernetesCluster"}
+    {name = "configuration-aws-eks-clusterauth", apiVersion = _eks, kind = "ClusterAuth", resName = "kubernetesClusterAuth"}
+    {name = "configuration-aws-eks-nodegrouppublic", apiVersion = _eks, kind = "NodeGroup", resName = "nodeGroupPublic"}
+    # The EBS CSI driver deletes the volumes of deleted PersistentVolumes.
+    {name = "configuration-aws-eks-ebscsi", apiVersion = _eks, kind = "Addon", resName = "aws-ebs-csi-driver-addon"}
+    {name = "configuration-aws-eks-ebscsipodidentity", apiVersion = _eks, kind = "PodIdentityAssociation", resName = "ebsCSIDriverPodIdentityAssociation"}
+    {name = "configuration-aws-eks-ebscsidriverrole", apiVersion = "iam.aws.m.upbound.io/v1beta1", kind = "Role", resName = "ebsCSIDriverRole"}
+    {name = "configuration-aws-eks-podidentityagent", apiVersion = _eks, kind = "Addon", resName = "eks-pod-identity-agent-addon"}
 ]
 _usingProviderConfigs = [
     {resName = "providerConfig-helm", apiVersion = "helm.m.crossplane.io/v1beta1"}
@@ -223,6 +230,14 @@ _test7 = metav1alpha1.CompositionTest {
     spec.observedResources: _test5.spec.observedResources + [
         resources._providerConfigHelm | {metadata.namespace = "default"}
         resources._providerConfigKubernetes | {metadata.namespace = "default"}
+        eksv1beta1.Addon {
+            **resources._awsEbsCsiDriverAddon
+            metadata: {name = "configuration-aws-eks-ebscsi", namespace = "default"}
+        }
+        eksv1beta1.Addon {
+            **resources._eksPodIdentityAgentAddon
+            metadata: {name = "configuration-aws-eks-podidentityagent", namespace = "default"}
+        }
     ]
     # Loop variables are not named `of` / `by`: KCL would resolve the unquoted
     # spec keys below to them, and the assertion would then match a malformed
@@ -238,7 +253,7 @@ _test7 = metav1alpha1.CompositionTest {
                 replayDeletion = True
                 reason = "{} must stay until every in-cluster resource using {} is deleted".format(used.resName, user.resName)
                 "of" = {
-                    apiVersion = "eks.aws.m.upbound.io/v1beta1"
+                    apiVersion = used.apiVersion
                     kind = used.kind
                     resourceRef = {name = used.name}
                 }
